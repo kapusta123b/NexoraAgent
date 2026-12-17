@@ -3,7 +3,6 @@ repos:
     hooks:
       - id: ruff-check
         name: Ruff check
-        entry: ruff check
+        entry: ruff check --force-exclude
         language: system
         types: [python]
-        exclude: ^desktop/ui/
