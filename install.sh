@@ -7,7 +7,7 @@ APP_USER="nexora-agent"
 INSTALL_DIR="/opt/nexora-agent"
 SERVICE_FILE="/etc/systemd/system/${APP_NAME}.service"
 
-REPO_URL="https://github.com/kapusta123b/NexoraControl.git"
+REPO_URL="https://github.com/kapusta123b/NexoraAgent.git"
 REPO_BRANCH="main"
 
 echo "==> Installing ${APP_NAME}"
@@ -63,30 +63,26 @@ cleanup() {
 trap cleanup EXIT
 
 # --------------------------------------------------
-# 5. Download only agent/
+# 5. Download agent repository
 # --------------------------------------------------
 
 echo "==> Downloading agent"
 
 git clone \
     --depth 1 \
-    --filter=blob:none \
-    --sparse \
+    --single-branch \
     --branch "${REPO_BRANCH}" \
     "${REPO_URL}" \
     "${TMP_DIR}/repo"
 
-cd "${TMP_DIR}/repo"
-
-git sparse-checkout set agent
-
 # --------------------------------------------------
-# 6. Copy agent contents
+# 6. Copy agent contents without Git metadata
 # --------------------------------------------------
 
 echo "==> Installing agent files"
 
-cp -a agent/. "${INSTALL_DIR}/"
+git -C "${TMP_DIR}/repo" archive HEAD \
+    | tar -x -C "${INSTALL_DIR}"
 
 # --------------------------------------------------
 # 7. Python venv
@@ -153,13 +149,23 @@ systemctl enable "${APP_NAME}"
 # 11. Initial setup
 # --------------------------------------------------
 
-echo
-echo "==> Starting NexoraControl setup"
-echo
+if [[ ! -s "${INSTALL_DIR}/.env" ]]; then
+    echo
+    echo "==> Starting NexoraControl setup"
+    echo
 
-sudo -u "${APP_USER}" \
-    "${INSTALL_DIR}/.venv/bin/python" \
-    "${INSTALL_DIR}/main.py" setup </dev/tty
+    runuser -u "${APP_USER}" -- \
+        env HOME="${INSTALL_DIR}" \
+        "${INSTALL_DIR}/.venv/bin/python" \
+        "${INSTALL_DIR}/main.py" setup </dev/tty
+
+    if [[ ! -s "${INSTALL_DIR}/.env" ]]; then
+        echo "ERROR: Agent configuration was not created."
+        exit 1
+    fi
+else
+    echo "==> Existing agent configuration found. Preserving it."
+fi
 
 # --------------------------------------------------
 # 12. Start service

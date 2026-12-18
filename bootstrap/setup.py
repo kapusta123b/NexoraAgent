@@ -4,7 +4,6 @@ from urllib.parse import urlparse
 import httpx
 from api.client import BasicClient
 from config.config import Settings, load_settings
-from decouple import config
 from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
@@ -13,8 +12,7 @@ from rich.spinner import Spinner
 from rich.status import Status
 from rich.table import Table
 from services.hardware_parser import ProductionParser
-from services.utils import (get_os_info, get_public_ip_native,
-                            get_system_hostname)
+from services.utils import get_os_info, get_public_ip_native, get_system_hostname
 
 console = Console()
 
@@ -195,7 +193,7 @@ def show_configuration(
 
 async def request_with_live_spinner(
     client: BasicClient, method: str, payload: dict
-) -> dict | None:
+) -> tuple[dict, int] | None:
     spinner = Spinner("dots", text="[cyan]Connecting to NexoraControl API...[/cyan]")
 
     with Live(spinner, console=console, refresh_per_second=10, transient=True):
@@ -364,10 +362,11 @@ async def setup_agent(force: bool = False) -> Settings | None:
     payload = {"name": name, "hostname": hostname, "ip": ip, "os": os}
     client = BasicClient(base_url=api_url)
 
-    response, status = await request_with_live_spinner(client, "create_agent", payload)
-
-    if not response:
+    result = await request_with_live_spinner(client, "create_agent", payload)
+    if result is None:
         return None
+
+    response, _status = result
 
     agent_id = response.get("id")
     token = response.get("token")
@@ -393,8 +392,8 @@ async def setup_agent(force: bool = False) -> Settings | None:
                 api_url=api_url,
                 agent_id=agent_id,
                 token=token,
-                heartbeat_interval=config("NEXORA_HEARTBEAT_INTERVAL", cast=int),
-                command_interval=config("NEXORA_COMMAND_INTERVAL", cast=int),
+                heartbeat_interval=settings.heartbeat_interval,
+                command_interval=settings.command_interval,
             )
 
     except OSError as exc:
